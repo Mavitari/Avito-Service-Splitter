@@ -4,7 +4,7 @@ import csv
 import pandas as pd
 
 from src.config import DATASET_PATH, DICT_PATH
-from src.data.schemas import Item, McCategory
+from src.data.schemas_data import Item, McCategory
 
 
 def load_mc_dict() -> dict[int, McCategory]:

@@ -3,9 +3,11 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).parent.parent
 
 DATA_DIR = ROOT_DIR / "experiments"
+ARTIFACTS_DIR = ROOT_DIR / "artifacts"
 DATASET_PATH = DATA_DIR / "rnc_dataset.csv"
 DICT_PATH = DATA_DIR / "rnc_mic_key_phrases.csv"
-EMBED_CACHE_PATH = DATA_DIR / "emb_all.npy"
+EMBED_CACHE_PATH = DATA_DIR / "embeddings.npy"
+MODEL_PATH = ARTIFACTS_DIR / "split_classifier.pkl"
 
 EMBED_MODEL = "intfloat/multilingual-e5-large-instruct"
 EMBED_BATCH_SIZE = 128
