@@ -8,7 +8,8 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen
 
 COPY src/ ./src/
-COPY experiments/ ./experiments/
+COPY artifacts/ ./artifacts/
+COPY experiments/rnc_mic_key_phrases.csv ./experiments/
 
 EXPOSE 8000
 

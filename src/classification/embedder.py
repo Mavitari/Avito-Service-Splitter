@@ -13,7 +13,10 @@ class Embedder:
             if torch.cuda.is_available()
             else ("mps" if torch.backends.mps.is_available() else "cpu")
         )
-        self.model = SentenceTransformer(EMBED_MODEL, device=self.device)
+        self.model = SentenceTransformer(
+            EMBED_MODEL,
+            device=self.device
+        )
         self.dim = self.model.get_sentence_embedding_dimension()
 
         self._cache: dict[str, np.ndarray] = {}

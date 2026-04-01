@@ -28,4 +28,5 @@ class PipelineResult:
     item_id: int
     detected_mc_ids: list[int]
     should_split: bool
+    split_mc_ids: list[int] = field(default_factory=list)
     drafts: list[Draft] = field(default_factory=list)

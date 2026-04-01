@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from src.api.routes import router
 from src.classification.embedder import Embedder
 from src.classification.split_classifier import SplitClassifier
-from src.data.loader import load_dataset, load_mc_dict
+from src.data.loader import load_mc_dict
 from src.detection.keyword_detector import KeywordDetector
 from src.generation.draft_generator import DraftGenerator
 from src.final_pipeline import RncPipeline
@@ -21,8 +21,6 @@ async def lifespan(app: FastAPI):
     mc_dict = load_mc_dict()
 
     embedder = Embedder()
-    df = load_dataset()
-    embedder.load_cache(df["description"].unique().tolist())
 
     detector = KeywordDetector(mc_dict)
 

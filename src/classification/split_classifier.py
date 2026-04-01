@@ -24,7 +24,6 @@ class SplitClassifier:
         description: str,
         mc_id: int,
         source_mc_id: int,
-        n_total_categories: int,
     ) -> np.ndarray:
         emb = self.embedder.encode(description)
 
@@ -32,7 +31,6 @@ class SplitClassifier:
         oh[self.mc_idx[mc_id]] = 1.0
 
         ctx = extract_ctx(description, mc_id, self.mc_dict, source_mc_id)
-        ctx["n_total_categories"] = n_total_categories
         ctx_arr = np.array([ctx[c] for c in CTX_COLS], dtype=np.float32)
 
         return np.concatenate([emb, oh, ctx_arr])
@@ -43,9 +41,8 @@ class SplitClassifier:
         for _, row in df.iterrows():
             candidates = set(row.targetDetectedMcIds) - {row.sourceMcId}
             split_set = set(row.targetSplitMcIds)
-            n_total = len(row.targetDetectedMcIds)
             for mc_id in candidates:
-                x = self._build_x(row.description, mc_id, row.sourceMcId, n_total)
+                x = self._build_x(row.description, mc_id, row.sourceMcId)
                 rows_x.append(x)
                 rows_y.append(int(mc_id in split_set))
         return np.array(rows_x), np.array(rows_y)
@@ -71,13 +68,12 @@ class SplitClassifier:
         description: str,
         candidates: list[int],
         source_mc_id: int,
-        n_total_categories: int,
     ) -> list[int]:
         if self.clf is None:
             raise RuntimeError("Классификатор не обучен. Запустите fit() или load().")
         result = []
         for mc_id in candidates:
-            x = self._build_x(description, mc_id, source_mc_id, n_total_categories).reshape(1, -1)
+            x = self._build_x(description, mc_id, source_mc_id).reshape(1, -1)
             if self.clf.predict(x)[0] == 1:
                 result.append(mc_id)
         return sorted(result)

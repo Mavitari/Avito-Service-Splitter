@@ -12,6 +12,9 @@ run:
 dev:
 	uv run uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --reload
 
+test:
+	PYTHONPATH=. uv run python tests/test_e2e.py
+
 docker-build:
 	docker compose build
 

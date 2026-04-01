@@ -27,7 +27,6 @@ class RncPipeline:
             description=item.description,
             candidates=candidates,
             source_mc_id=item.mc_id,
-            n_total_categories=len(detected_mc_ids),
         )
 
         should_split = len(split_mc_ids) > 0
@@ -46,5 +45,6 @@ class RncPipeline:
             item_id=item.item_id,
             detected_mc_ids=detected_mc_ids,
             should_split=should_split,
+            split_mc_ids=split_mc_ids,
             drafts=drafts,
         )

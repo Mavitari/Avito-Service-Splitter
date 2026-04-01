@@ -14,11 +14,10 @@
 
 | Метрика              | Значение |
 | -------------------- | -------- |
-| split_f1             | 0.9724   |
-| split_precision      | 0.9517   |
+| split_f1             | 0.9824   |
+| split_precision      | 0.9710   |
 | split_recall         | 0.9941   |
-| shouldSplit_accuracy | 1.0000   |
-
+| shouldSplit_accuracy | 0.9978   |
 
 ## Установка
 
@@ -30,9 +29,9 @@ uv sync
 
 ## Переменные окружения
 
+Скопируй `.env.example` в `.env` и заполни значения:
 ```bash
-export API_KEY=your_api_key
-export BASE_URL=your_base_url
+cp .env.example .env
 ```
 
 ## Обучение модели
