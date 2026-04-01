@@ -19,17 +19,20 @@
 | split_recall         | 0.9941   |
 | shouldSplit_accuracy | 0.9978   |
 
+
 ## Установка
 
 ```bash
-git clone <repo>
+git clone https://github.com/Professor-MIREArti/avito-purple-2026.git 
 cd avito_rnc
-uv sync
+
+uv sync #если собираешься работать в jupyter notebook
 ```
 
 ## Переменные окружения
 
 Скопируй `.env.example` в `.env` и заполни значения:
+
 ```bash
 cp .env.example .env
 ```
@@ -41,6 +44,12 @@ make train
 ```
 
 Модель сохранится в `artifacts/split_classifier.pkl`.
+
+## Проверка на тестовом датасете
+
+```bash
+make test
+```
 
 ## Запуск API
 
@@ -67,7 +76,7 @@ API будет доступен на `http://localhost:8000`.
 ```json
 {
     "itemId": 5001,
-    "mcId": 201,
+    "mcId": 101,
     "mcTitle": "Ремонт квартир и домов под ключ",
     "description": "Делаем ремонт квартир под ключ, а также отдельно выполняем сантехнические и электромонтажные работы."
 }
@@ -111,6 +120,7 @@ avito_rnc/
 │   ├── metrics.py
 │   ├── final_pipeline.py
 │   └── training.py
+├── tests/                # валидация на тестовом датасете
 ├── Makefile
 ├── Dockerfile
 ├── docker-compose.yml
