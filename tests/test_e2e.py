@@ -100,8 +100,7 @@ def train() -> None:
         classifier.predict(
             description=row.description,
             candidates=[mc for mc in test_detected[i] if mc != row.sourceMcId],
-            source_mc_id=row.sourceMcId,
-            n_total_categories=len(test_detected[i]),
+            source_mc_id=row.sourceMcId
         )
         for i, (_, row) in enumerate(test.iterrows())
     ]
