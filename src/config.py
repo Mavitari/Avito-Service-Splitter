@@ -13,7 +13,7 @@ EMBED_MODEL = "intfloat/multilingual-e5-small"
 EMBED_BATCH_SIZE = 128
 EMBED_PREFIX = "query: "
 
-CLASSIFIER_C_VALUES = [0.01, 0.05, 0.1, 0.5, 1.0, 5.0, 10.0, 40.0, 50.0, 60.0, 65.0, 70.0]
+OPTUNA_N_TRIALS = 50
 
 LLM_MODEL = "google/gemini-2.5-flash"
 LLM_MAX_TOKENS = 200

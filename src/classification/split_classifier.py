@@ -2,12 +2,14 @@ import pickle
 from pathlib import Path
 
 import numpy as np
+import optuna
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import f1_score, precision_score, recall_score
+from sklearn.model_selection import StratifiedKFold, cross_val_score
 
 from src.classification.embedder import Embedder
 from src.classification.features import CTX_COLS, extract_ctx
-from src.config import CLASSIFIER_C_VALUES
+from src.config import OPTUNA_N_TRIALS
 from src.data.schemas_data import McCategory
 
 
@@ -48,20 +50,34 @@ class SplitClassifier:
         return np.array(rows_x), np.array(rows_y)
 
     def fit(self, X_train: np.ndarray, y_train: np.ndarray, X_val: np.ndarray, y_val: np.ndarray) -> None:
-        best_C, best_f1 = 1.0, -1.0
-        for C in CLASSIFIER_C_VALUES:
-            clf = LogisticRegression(C=C, max_iter=1000, solver="lbfgs")
-            clf.fit(X_train, y_train)
-            f1 = f1_score(y_val, clf.predict(X_val))
-            prec = precision_score(y_val, clf.predict(X_val), zero_division=0)
-            rec = recall_score(y_val, clf.predict(X_val), zero_division=0)
-            print(f"C={C:<5}: f1={f1:.4f}  prec={prec:.4f}  rec={rec:.4f}")
-            if f1 > best_f1:
-                best_f1, best_C = f1, C
+        X_full = np.vstack([X_train, X_val])
+        y_full = np.concatenate([y_train, y_val])
 
-        print(f"\nЛучший C: {best_C} (val f1={best_f1:.4f})")
-        self.clf = LogisticRegression(C=best_C, max_iter=1000, solver="lbfgs")
-        self.clf.fit(X_train, y_train)
+        cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+        def objective(trial: optuna.Trial) -> float:
+            C = trial.suggest_float("C", 1e-3, 100.0, log=True)
+            clf = LogisticRegression(C=C, l1_ratio=0, max_iter=1000, solver="lbfgs")
+            scores = cross_val_score(clf, X_full, y_full, cv=cv, scoring="f1", n_jobs=-1)
+            return scores.mean()
+
+        optuna.logging.set_verbosity(optuna.logging.WARNING)
+        study = optuna.create_study(direction="maximize")
+        study.optimize(objective, n_trials=OPTUNA_N_TRIALS)
+
+        best_C = study.best_params["C"]
+        print(f"\nOptuna best C: {best_C:.6f} (cv f1={study.best_value:.4f})")
+
+        self.clf = LogisticRegression(
+            C=best_C, l1_ratio=0, max_iter=1000, solver="lbfgs",
+        )
+        self.clf.fit(X_full, y_full)
+
+        val_preds = self.clf.predict(X_val)
+        f1 = f1_score(y_val, val_preds)
+        prec = precision_score(y_val, val_preds, zero_division=0)
+        rec = recall_score(y_val, val_preds, zero_division=0)
+        print(f"Val: f1={f1:.4f}  prec={prec:.4f}  rec={rec:.4f}")
 
     def predict(
         self,
