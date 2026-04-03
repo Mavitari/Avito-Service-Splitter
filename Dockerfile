@@ -11,6 +11,6 @@ COPY src/ ./src/
 COPY artifacts/ ./artifacts/
 COPY experiments/rnc_mic_key_phrases.csv ./experiments/
 
-EXPOSE 8000
+EXPOSE 8002
 
-CMD ["uv", "run", "uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uv", "run", "uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8002"]

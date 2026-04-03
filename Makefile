@@ -7,10 +7,10 @@ train:
 	PYTHONPATH=. uv run python src/training.py
 
 run:
-	uv run uvicorn src.api.main:app --host 0.0.0.0 --port 8000
+	uv run uvicorn src.api.main:app --host 0.0.0.0 --port 8002
 
 dev:
-	uv run uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --reload
+	uv run uvicorn src.api.main:app --host 0.0.0.0 --port 8002 --reload
 
 test:
 	PYTHONPATH=. uv run python tests/test_e2e.py
