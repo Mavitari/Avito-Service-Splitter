@@ -1,55 +1,48 @@
-"""Как из кандидатов детектора получить итоговый список split_mc_ids."""
+"""Split gate: ShouldSplitHead по объявлению + SplitClassifier по кандидатам."""
 
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from src.classification.should_split_head import ShouldSplitHead
     from src.classification.split_classifier import SplitClassifier
 
-from src.config import SPLIT_FALLBACK_MAX_CANDIDATES
-
-SplitInferenceMode = Literal["classifier", "detector_only", "classifier_fallback_detector"]
-
-_VALID_MODES = frozenset({"classifier", "detector_only", "classifier_fallback_detector"})
+from src.config import SPLIT_GATE_HIGH_THRESHOLD, SPLIT_GATE_LOW_THRESHOLD
 
 
 def resolve_split_mc_ids(
-    mode: str,
     *,
     description: str,
     candidates: list[int],
     source_mc_id: int,
     classifier: "SplitClassifier",
+    should_split_head: "ShouldSplitHead",
+    detected_mc_ids: list[int],
 ) -> list[int]:
     """
-    candidates — уже без source (детект \\ {source}).
+    candidates — детект \\ {source}, отсортированные внутри при необходимости.
 
-    - classifier: только SplitClassifier.
-    - detector_only: все кандидаты (максимум recall по множеству, выше риск FP).
-    - classifier_fallback_detector: классификатор; если [] — детект целиком только если
-      len(candidates) <= SPLIT_FALLBACK_MAX_CANDIDATES (или лимит None = без ограничения).
+    P(shouldSplit) от ShouldSplitHead; >= SPLIT_GATE_HIGH — весь детект;
+    <= SPLIT_GATE_LOW — []; иначе — SplitClassifier.predict по порогу pos_threshold.
     """
-    if mode not in _VALID_MODES:
-        raise ValueError(
-            f"Некорректный SPLIT_INFERENCE_MODE={mode!r}. Допустимо: {sorted(_VALID_MODES)}"
-        )
     cand_sorted = sorted(candidates)
-    if mode == "detector_only":
+    if not cand_sorted:
+        return []
+    lo, hi = SPLIT_GATE_LOW_THRESHOLD, SPLIT_GATE_HIGH_THRESHOLD
+    if lo >= hi:
+        raise ValueError(
+            f"SPLIT_GATE_LOW_THRESHOLD ({lo}) должно быть < SPLIT_GATE_HIGH_THRESHOLD ({hi})"
+        )
+    p_row = should_split_head.predict_proba_positive(
+        description,
+        len(candidates),
+        n_detected_total=len(detected_mc_ids),
+    )
+    if p_row >= hi:
         return cand_sorted
-
-    preds = classifier.predict(
+    if p_row <= lo:
+        return []
+    return classifier.predict(
         description=description,
         candidates=candidates,
         source_mc_id=source_mc_id,
     )
-    if mode == "classifier":
-        return preds
-    if mode == "classifier_fallback_detector":
-        if preds:
-            return preds
-        if not cand_sorted:
-            return []
-        lim = SPLIT_FALLBACK_MAX_CANDIDATES
-        if lim is not None and len(cand_sorted) > lim:
-            return []
-        return cand_sorted
-    raise ValueError(f"Неизвестный SPLIT_INFERENCE_MODE: {mode!r}")

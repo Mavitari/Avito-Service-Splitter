@@ -1,13 +1,16 @@
 import pandas as pd
 
 from src.classification.embedder import Embedder
+from src.classification.should_split_head import ShouldSplitHead
 from src.classification.split_classifier import SplitClassifier
 from src.config import (
     ARTIFACTS_DIR,
+    SHOULD_SPLIT_HEAD_PATH,
     SPLIT_CLASSIFIER_EMBED_ONLY,
     SPLIT_EMBED_PCA_N_COMPONENTS,
-    SPLIT_FALLBACK_MAX_CANDIDATES,
-    SPLIT_INFERENCE_MODE,
+    SPLIT_GATE_HIGH_THRESHOLD,
+    SPLIT_GATE_LOW_THRESHOLD,
+    SPLIT_PROBA_THRESHOLD,
 )
 from src.data.loader import load_dataset, load_mc_dict
 from src.detection.keyword_detector import KeywordDetector
@@ -16,7 +19,6 @@ from src.split_inference import resolve_split_mc_ids
 
 
 def train() -> None:
-    # загрузка данных
     mc_dict = load_mc_dict()
     df = load_dataset()
 
@@ -25,11 +27,9 @@ def train() -> None:
     test = df[df["split"] == "test"].reset_index(drop=True)
     print(f"Train: {len(train)}, Val: {len(val)}, Test: {len(test)}")
 
-    # эмбеддинги
     embedder = Embedder()
     embedder.load_cache(df["description"].unique().tolist())
 
-    # детекция
     detector = KeywordDetector(mc_dict)
     train_detected = [detector.detect(r.description) for _, r in train.iterrows()]
     val_detected = [detector.detect(r.description) for _, r in val.iterrows()]
@@ -40,7 +40,10 @@ def train() -> None:
     print(f"Detection test: {det_test}")
     print(f"Detection val:  {det_val}")
 
-    # классификатор (кандидаты = выход детектора, как на инференсе)
+    should_split_head = ShouldSplitHead(embedder)
+    should_split_head.fit(train, train_detected, val, val_detected)
+    should_split_head.save(SHOULD_SPLIT_HEAD_PATH)
+
     classifier = SplitClassifier(mc_dict, embedder)
     X_train, y_train = classifier.build_dataset(train, train_detected)
     X_val, y_val = classifier.build_dataset(val, val_detected)
@@ -69,22 +72,22 @@ def train() -> None:
 
     classifier.print_onehot_and_ctx_importance()
 
-    # сохранение
     model_path = ARTIFACTS_DIR / "split_classifier.pkl"
     classifier.save(model_path)
 
-    # итоговые метрики на test (как в RncPipeline.predict)
     print(
-        f"SPLIT_INFERENCE_MODE={SPLIT_INFERENCE_MODE!r} "
-        f"SPLIT_FALLBACK_MAX_CANDIDATES={SPLIT_FALLBACK_MAX_CANDIDATES!r}"
+        f"split_gate: ShouldSplitHead P(shouldSplit); "
+        f"low={SPLIT_GATE_LOW_THRESHOLD} high={SPLIT_GATE_HIGH_THRESHOLD}; "
+        f"между — SplitClassifier (SPLIT_PROBA_THRESHOLD={SPLIT_PROBA_THRESHOLD})"
     )
     test_split_preds = [
         resolve_split_mc_ids(
-            SPLIT_INFERENCE_MODE,
             description=row.description,
             candidates=[mc for mc in test_detected[i] if mc != row.sourceMcId],
             source_mc_id=row.sourceMcId,
             classifier=classifier,
+            should_split_head=should_split_head,
+            detected_mc_ids=test_detected[i],
         )
         for i, (_, row) in enumerate(test.iterrows())
     ]

@@ -1,5 +1,9 @@
+from typing import TYPE_CHECKING
+
 from src.classification.split_classifier import SplitClassifier
-from src.config import SPLIT_INFERENCE_MODE
+
+if TYPE_CHECKING:
+    from src.classification.should_split_head import ShouldSplitHead
 from src.data.schemas_data import Item, McCategory, PipelineResult
 from src.detection.keyword_detector import KeywordDetector
 from src.split_inference import resolve_split_mc_ids
@@ -13,11 +17,13 @@ class RncPipeline:
         mc_dict: dict[int, McCategory],
         detector: KeywordDetector,
         classifier: SplitClassifier,
+        should_split_head: "ShouldSplitHead",
         generator: DraftGenerator | None = None,
     ) -> None:
         self.mc_dict = mc_dict
         self.detector = detector
         self.classifier = classifier
+        self.should_split_head = should_split_head
         self.generator = generator
         self.validator = AtomicityValidator(detector, classifier, mc_dict)
 
@@ -26,11 +32,12 @@ class RncPipeline:
 
         candidates = [mc for mc in detected_mc_ids if mc != item.mc_id]
         split_mc_ids = resolve_split_mc_ids(
-            SPLIT_INFERENCE_MODE,
             description=item.description,
             candidates=candidates,
             source_mc_id=item.mc_id,
             classifier=self.classifier,
+            should_split_head=self.should_split_head,
+            detected_mc_ids=detected_mc_ids,
         )
 
         should_split = len(split_mc_ids) > 0

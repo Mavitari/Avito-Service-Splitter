@@ -27,7 +27,7 @@ def _is_transient_hub_error(exc: BaseException) -> bool:
         return True
     if "disconnected" in msg or "connection reset" in msg or "connection aborted" in msg:
         return True
-    if "timeout" in name or "timed out" in msg:
+    if "timeout" in msg or "timed out" in msg:
         return True
     if "temporar" in msg or "rate limit" in msg or "503" in msg or "502" in msg:
         return True

@@ -1,7 +1,18 @@
 import os
 from pathlib import Path
 
-ROOT_DIR = Path(__file__).parent.parent
+import numpy as np
+
+try:
+    ROOT_DIR = Path(__file__).resolve().parent.parent
+except NameError:
+    _cwd = Path.cwd().resolve()
+    if (_cwd / "experiments" / "rnc_dataset_markup.csv").exists():
+        ROOT_DIR = _cwd
+    elif (_cwd.parent / "experiments" / "rnc_dataset_markup.csv").exists():
+        ROOT_DIR = _cwd.parent
+    else:
+        ROOT_DIR = _cwd
 
 DATA_DIR = ROOT_DIR / "experiments"
 ARTIFACTS_DIR = ROOT_DIR / "artifacts"
@@ -10,6 +21,11 @@ SPLIT_RANDOM_STATE = 42
 DICT_PATH = DATA_DIR / "rnc_mic_key_phrases.csv"
 EMBED_CACHE_PATH = ARTIFACTS_DIR / "embeddings.npy"
 MODEL_PATH = ARTIFACTS_DIR / "split_classifier.pkl"
+SHOULD_SPLIT_HEAD_PATH = ARTIFACTS_DIR / "should_split_head.pkl"
+SHOULD_SPLIT_HEAD_LR_C = 1.0
+# True: перебор C по LOGREG_C_GRID (CV-F1 по строке). False: только SHOULD_SPLIT_HEAD_LR_C.
+SHOULD_SPLIT_HEAD_USE_C_GRID = True
+SHOULD_SPLIT_HEAD_CV_FOLDS = 5
 
 EMBED_MODEL = "ai-forever/sbert_large_nlu_ru"
 EMBED_BATCH_SIZE = 32
@@ -23,24 +39,21 @@ EMBED_HF_LOCAL_FILES_ONLY = os.environ.get("EMBED_HF_LOCAL_FILES_ONLY", "").lowe
 EMBED_INSTRUCT_TASK: str | None = None
 EMBED_PREFIX = ""
 
-OPTUNA_N_TRIALS = 50
-OPTUNA_SEED = 42
+CV_RANDOM_STATE = 42
 LOGREG_MAX_ITER = 10_000
-# Порог вероятности класса «в split» для predict. Ниже порог → выше recall, ниже precision.
+# Логарифмическая сетка C для LogReg (SplitClassifier; и ShouldSplitHead при SHOULD_SPLIT_HEAD_USE_C_GRID).
+LOGREG_C_GRID: tuple[float, ...] = tuple(map(float, np.logspace(-3, 2, 13)))
+# Порог вероятности класса «в split» для SplitClassifier в зоне между порогами гейта.
 SPLIT_PROBA_THRESHOLD = 0.5
-# classifier | detector_only | classifier_fallback_detector
-SPLIT_INFERENCE_MODE: str = "classifier"
-# Только для classifier_fallback_detector: подставлять весь детект, если clf дал [], только при
-# числе кандидатов <= N (иначе слишком много FP). None = без ограничения (макс. recall, низкий precision).
-SPLIT_FALLBACK_MAX_CANDIDATES: int | None = 3
+# ShouldSplitHead: >= HIGH — весь детект; <= LOW — []; между — классификатор (нужно LOW < HIGH).
+SPLIT_GATE_HIGH_THRESHOLD = 0.78
+SPLIT_GATE_LOW_THRESHOLD = 0.32
 # True: только эмбеддинг описания (без one-hot кандидата и без CTX_COLS).
-SPLIT_CLASSIFIER_EMBED_ONLY = True
+SPLIT_CLASSIFIER_EMBED_ONLY = False
 # PCA только над блоком эмбеддинга (после StandardScaler). None или 0 = выключено.
 SPLIT_EMBED_PCA_N_COMPONENTS: int | None = 164
-# Параллельные trials Optuna (-1 = все доступные ядра).
-OPTUNA_N_JOBS = -1
-# Параллельные фолды в cross_val_score внутри каждого trial (-1 = все ядра).
-OPTUNA_CV_N_JOBS = -1
+# Параллельные фолды в cross_val_score при переборе C (-1 = все доступные ядра).
+CV_N_JOBS = -1
 
 LLM_MODEL = "google/gemini-2.5-flash"
 LLM_MAX_TOKENS = 1000

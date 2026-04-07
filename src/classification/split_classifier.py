@@ -2,9 +2,7 @@ import pickle
 from pathlib import Path
 
 import numpy as np
-import optuna
 import pandas as pd
-from optuna.samplers import TPESampler
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.decomposition import PCA
 from sklearn.linear_model import LogisticRegression
@@ -16,11 +14,10 @@ from sklearn.preprocessing import StandardScaler
 from src.classification.embedder import Embedder
 from src.classification.features import CTX_COLS, extract_ctx
 from src.config import (
+    CV_N_JOBS,
+    CV_RANDOM_STATE,
+    LOGREG_C_GRID,
     LOGREG_MAX_ITER,
-    OPTUNA_CV_N_JOBS,
-    OPTUNA_N_JOBS,
-    OPTUNA_N_TRIALS,
-    OPTUNA_SEED,
     SPLIT_CLASSIFIER_EMBED_ONLY,
     SPLIT_EMBED_PCA_N_COMPONENTS,
     SPLIT_PROBA_THRESHOLD,
@@ -71,7 +68,7 @@ def _logreg_pipeline(
                 _EmbedPCABlock(
                     n_emb_dims=n_emb_dims,
                     n_components=pca_n_components,
-                    random_state=OPTUNA_SEED,
+                    random_state=CV_RANDOM_STATE,
                 ),
             )
         )
@@ -166,7 +163,7 @@ class SplitClassifier:
         X_full = np.vstack([X_train, X_val])
         y_full = np.concatenate([y_train, y_val])
 
-        cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+        cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=CV_RANDOM_STATE)
         n_emb = self.embedder.dim
         pca_n = (
             SPLIT_EMBED_PCA_N_COMPONENTS
@@ -175,23 +172,27 @@ class SplitClassifier:
             else None
         )
 
-        def objective(trial: optuna.Trial) -> float:
-            C = trial.suggest_float("C", 1e-3, 100.0, log=True)
+        best_C: float | None = None
+        best_score = -1.0
+        for C in LOGREG_C_GRID:
             pipe = _logreg_pipeline(C, n_emb_dims=n_emb, pca_n_components=pca_n)
             scores = cross_val_score(
-                pipe, X_train, y_train, cv=cv, scoring="f1", n_jobs=OPTUNA_CV_N_JOBS
+                pipe,
+                X_train,
+                y_train,
+                cv=cv,
+                scoring="f1",
+                n_jobs=CV_N_JOBS,
             )
-            return scores.mean()
-
-        optuna.logging.set_verbosity(optuna.logging.WARNING)
-        study = optuna.create_study(
-            direction="maximize",
-            sampler=TPESampler(seed=OPTUNA_SEED),
+            score = float(scores.mean())
+            if score > best_score:
+                best_score = score
+                best_C = float(C)
+        assert best_C is not None
+        print(
+            f"\nGrid best C: {best_C:.6f} "
+            f"(5-fold CV F1 on train={best_score:.4f}, |grid|={len(LOGREG_C_GRID)})"
         )
-        study.optimize(objective, n_trials=OPTUNA_N_TRIALS, n_jobs=OPTUNA_N_JOBS)
-
-        best_C = study.best_params["C"]
-        print(f"\nOptuna best C: {best_C:.6f} (5-fold CV F1 on train={study.best_value:.4f})")
 
         holdout = _logreg_pipeline(best_C, n_emb_dims=n_emb, pca_n_components=pca_n)
         holdout.fit(X_train, y_train)
@@ -295,6 +296,34 @@ class SplitClassifier:
         )
         print("=" * 60)
 
+    def max_split_proba(
+        self,
+        description: str,
+        candidates: list[int],
+        source_mc_id: int,
+    ) -> float:
+        """Максимум P(split) по кандидатам; при пустых кандидатах 0.0."""
+        if self.clf is None:
+            raise RuntimeError("Классификатор не обучен. Запустите fit() или load().")
+        if not candidates:
+            return 0.0
+        m = 0.0
+        for mc_id in candidates:
+            x = self._build_x(description, mc_id, source_mc_id).reshape(1, -1)
+            p = float(self.clf.predict_proba(x)[0, 1])
+            if p > m:
+                m = p
+        return m
+
+    def any_split_positive(
+        self,
+        description: str,
+        candidates: list[int],
+        source_mc_id: int,
+    ) -> bool:
+        """True, если хотя бы у одного кандидата proba(класс split) >= pos_threshold."""
+        return self.max_split_proba(description, candidates, source_mc_id) >= self.pos_threshold
+
     def predict(
         self,
         description: str,
@@ -320,7 +349,8 @@ class SplitClassifier:
             obj = pickle.load(f)
         if isinstance(obj, dict):
             self.clf = obj["pipeline"]
+            self.pos_threshold = float(obj.get("pos_threshold", SPLIT_PROBA_THRESHOLD))
         else:
             self.clf = obj
-        self.pos_threshold = SPLIT_PROBA_THRESHOLD
+            self.pos_threshold = SPLIT_PROBA_THRESHOLD
         print(f"Модель загружена: {path} (thr={self.pos_threshold})")

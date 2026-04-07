@@ -1,8 +1,9 @@
 import pandas as pd
 
 from src.classification.embedder import Embedder
+from src.classification.should_split_head import ShouldSplitHead
 from src.classification.split_classifier import SplitClassifier
-from src.config import ARTIFACTS_DIR, SPLIT_INFERENCE_MODE
+from src.config import ARTIFACTS_DIR
 from src.data.loader import load_dataset, load_mc_dict
 from src.detection.keyword_detector import KeywordDetector
 from src.metrics import evaluate_detection, evaluate_pipeline
@@ -87,6 +88,9 @@ def train() -> None:
     print(f"Detection test: {det_test}")
     print(f"Detection val:  {det_val}")
 
+    should_split_head = ShouldSplitHead(embedder)
+    should_split_head.fit(train, train_detected, val, val_detected)
+
     classifier = SplitClassifier(mc_dict, embedder)
     X_train, y_train = classifier.build_dataset(train, train_detected)
     X_val, y_val = classifier.build_dataset(val, val_detected)
@@ -106,11 +110,12 @@ def train() -> None:
 
     test_split_preds = [
         resolve_split_mc_ids(
-            SPLIT_INFERENCE_MODE,
             description=row.description,
             candidates=[mc for mc in test_detected[i] if mc != row.sourceMcId],
             source_mc_id=row.sourceMcId,
             classifier=classifier,
+            should_split_head=should_split_head,
+            detected_mc_ids=test_detected[i],
         )
         for i, (_, row) in enumerate(test.iterrows())
     ]
