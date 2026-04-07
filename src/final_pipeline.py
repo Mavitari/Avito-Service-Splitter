@@ -1,6 +1,8 @@
 from src.classification.split_classifier import SplitClassifier
+from src.config import SPLIT_INFERENCE_MODE
 from src.data.schemas_data import Item, McCategory, PipelineResult
 from src.detection.keyword_detector import KeywordDetector
+from src.split_inference import resolve_split_mc_ids
 from src.generation.draft_generator import DraftGenerator
 from src.generation.validator import AtomicityValidator
 
@@ -23,10 +25,12 @@ class RncPipeline:
         detected_mc_ids = self.detector.detect(item.description)
 
         candidates = [mc for mc in detected_mc_ids if mc != item.mc_id]
-        split_mc_ids = self.classifier.predict(
+        split_mc_ids = resolve_split_mc_ids(
+            SPLIT_INFERENCE_MODE,
             description=item.description,
             candidates=candidates,
             source_mc_id=item.mc_id,
+            classifier=self.classifier,
         )
 
         should_split = len(split_mc_ids) > 0

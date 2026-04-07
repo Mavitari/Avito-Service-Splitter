@@ -15,8 +15,6 @@ class ValidationResult:
 
 
 class AtomicityValidator:
-    """Проверяет, что сгенерированное описание атомарно —
-    содержит контент только своей категории."""
 
     def __init__(
         self,

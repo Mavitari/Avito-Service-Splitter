@@ -22,6 +22,29 @@ DEPENDENCY_SIGNALS = [
     "всё включено", "все включено", "в пакете", "пакет услуг",
     "по ситуации", "как часть ремонта", "как часть",
 ]
+
+# Шум и шаблоны длинных «живых» объявлений (Авито): контакты, гарантии, мессенджеры.
+MARKETING_CLUTTER = [
+    "бесплатн",
+    "гаранти",
+    "звонит",
+    "пишите",
+    "whatsapp",
+    "ватсап",
+    "телеграм",
+    "авито",
+    "личные сообщен",
+    "не беру труб",
+    "круглосуточ",
+    "без выходн",
+    "выезд бесплатн",
+    "смета бесплатн",
+    "замер бесплатн",
+    "опыт работ",
+    "бригада",
+    "подрядчик",
+]
+
 CTX_COLS = [
     "n_matched_phrases",
     "has_bullet",
@@ -32,6 +55,16 @@ CTX_COLS = [
     "has_plus_format",
     "independence_near_phrase",
     "independence_same_line",
+    "dependency_near_phrase",
+    "dependency_same_line",
+    "n_nonempty_lines",
+    "avg_line_length",
+    "slash_separator_count",
+    "structured_list_line_count",
+    "marketing_clutter_score",
+    "latin_char_ratio",
+    "hashtag_count",
+    "matched_phrase_coverage",
 ]
 
 TURNKEY_MC_ID = 101
@@ -66,17 +99,58 @@ def extract_ctx(
             independence_near += 1
 
     independence_same_line = 0
-    lines = text.lower().split('\n')
+    lines_lower = text_lower.split("\n")
     for pos in positions:
         char_count = 0
         phrase_line = ""
-        for line in lines:
+        for line in lines_lower:
             char_count += len(line) + 1
             if char_count >= pos:
                 phrase_line = line
                 break
         if any(s in phrase_line for s in INDEPENDENCE_SIGNALS):
             independence_same_line += 1
+
+    dependency_near = 0
+    for pos in positions:
+        narrow = text_lower[max(0, pos - 30) : min(len(text_lower), pos + 60)]
+        if any(s in narrow for s in DEPENDENCY_SIGNALS):
+            dependency_near += 1
+
+    dependency_same_line = 0
+    for pos in positions:
+        char_count = 0
+        phrase_line = ""
+        for line in lines_lower:
+            char_count += len(line) + 1
+            if char_count >= pos:
+                phrase_line = line
+                break
+        if any(s in phrase_line for s in DEPENDENCY_SIGNALS):
+            dependency_same_line += 1
+
+    nonempty_lines = [ln for ln in text.split("\n") if ln.strip()]
+    n_lines = len(nonempty_lines)
+    avg_ll = sum(len(ln) for ln in nonempty_lines) / max(n_lines, 1)
+
+    slash_sep = text_lower.count(" / ") + text_lower.count("/ ")
+
+    struct_lines = 0
+    for ln in nonempty_lines:
+        s = ln.strip()
+        if re.match(r"^[-•–—✓✔*·]\s", s) or re.match(r"^\d+[\).]\s", s):
+            struct_lines += 1
+
+    clutter = sum(1 for s in MARKETING_CLUTTER if s in text_lower)
+
+    n_chars = max(len(text), 1)
+    latin = sum(1 for c in text if ("a" <= c <= "z") or ("A" <= c <= "Z"))
+    latin_ratio = latin / n_chars
+
+    hashtags = len(re.findall(r"#[^\s#]{2,40}", text_lower))
+
+    matched_phrases = [p for p in info.key_phrases if p in text_lower]
+    coverage = sum(len(p) for p in matched_phrases) / max(len(text_lower), 1)
 
     return {
         "n_matched_phrases": n_matched,
@@ -88,4 +162,14 @@ def extract_ctx(
         "has_plus_format": has_plus,
         "independence_near_phrase": independence_near,
         "independence_same_line": independence_same_line,
+        "dependency_near_phrase": dependency_near,
+        "dependency_same_line": dependency_same_line,
+        "n_nonempty_lines": n_lines,
+        "avg_line_length": round(avg_ll, 2),
+        "slash_separator_count": slash_sep,
+        "structured_list_line_count": struct_lines,
+        "marketing_clutter_score": clutter,
+        "latin_char_ratio": round(latin_ratio, 4),
+        "hashtag_count": hashtags,
+        "matched_phrase_coverage": round(coverage, 4),
     }

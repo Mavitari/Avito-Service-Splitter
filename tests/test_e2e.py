@@ -2,10 +2,11 @@ import pandas as pd
 
 from src.classification.embedder import Embedder
 from src.classification.split_classifier import SplitClassifier
-from src.config import ARTIFACTS_DIR
+from src.config import ARTIFACTS_DIR, SPLIT_INFERENCE_MODE
 from src.data.loader import load_dataset, load_mc_dict
 from src.detection.keyword_detector import KeywordDetector
 from src.metrics import evaluate_detection, evaluate_pipeline
+from src.split_inference import resolve_split_mc_ids
 
 
 def print_error_analysis(test: pd.DataFrame, test_detected: list, test_split_preds: list, mc_dict: dict) -> None:
@@ -87,20 +88,29 @@ def train() -> None:
     print(f"Detection val:  {det_val}")
 
     classifier = SplitClassifier(mc_dict, embedder)
-    X_train, y_train = classifier.build_dataset(train)
-    X_val, y_val = classifier.build_dataset(val)
+    X_train, y_train = classifier.build_dataset(train, train_detected)
+    X_val, y_val = classifier.build_dataset(val, val_detected)
     print(f"Features: {X_train.shape[1]}")
 
-    classifier.fit(X_train, y_train, X_val, y_val)
+    classifier.fit(
+        X_train,
+        y_train,
+        X_val,
+        y_val,
+        val_df=val,
+        val_detected=val_detected,
+    )
 
     model_path = ARTIFACTS_DIR / "split_classifier.pkl"
     classifier.save(model_path)
 
     test_split_preds = [
-        classifier.predict(
+        resolve_split_mc_ids(
+            SPLIT_INFERENCE_MODE,
             description=row.description,
             candidates=[mc for mc in test_detected[i] if mc != row.sourceMcId],
-            source_mc_id=row.sourceMcId
+            source_mc_id=row.sourceMcId,
+            classifier=classifier,
         )
         for i, (_, row) in enumerate(test.iterrows())
     ]
