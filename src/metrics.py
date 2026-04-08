@@ -1,6 +1,13 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import numpy as np
 import pandas as pd
-from sklearn.metrics import accuracy_score
+from sklearn.metrics import accuracy_score, average_precision_score, roc_auc_score
+
+if TYPE_CHECKING:
+    from src.classification.should_split_head import ShouldSplitHead
 
 
 def set_micro_prf(
@@ -42,6 +49,31 @@ def evaluate_pipeline(
         "split_precision": spl["precision"],
         "split_recall": spl["recall"],
         "split_f1": spl["f1"],
+    }
+
+
+def should_split_head_rank_metrics(
+    df_eval: pd.DataFrame,
+    detected_per_row: list[list[int]],
+    should_split_head: ShouldSplitHead,
+) -> dict[str, float]:
+    """ROC-AUC и PR-AUC по P(shouldSplit) головы vs метка shouldSplit (все строки split)."""
+    y_true = df_eval["shouldSplit"].to_numpy(dtype=bool)
+    scores = np.empty(len(df_eval), dtype=np.float64)
+    for i, (_, row) in enumerate(df_eval.iterrows()):
+        det = detected_per_row[i]
+        cands = [mc for mc in det if mc != row.sourceMcId]
+        scores[i] = should_split_head.predict_proba_positive(
+            row.description,
+            len(cands),
+            n_detected_total=len(det),
+        )
+    nan = float("nan")
+    if len(y_true) < 2 or (not y_true.any()) or y_true.all():
+        return {"shouldSplit_roc_auc": nan, "shouldSplit_pr_auc": nan}
+    return {
+        "shouldSplit_roc_auc": float(roc_auc_score(y_true, scores)),
+        "shouldSplit_pr_auc": float(average_precision_score(y_true, scores)),
     }
 
 

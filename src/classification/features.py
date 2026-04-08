@@ -45,6 +45,146 @@ MARKETING_CLUTTER = [
     "подрядчик",
 ]
 
+# Явный отказ от частичного ремонта / только комплекс (часто «один пакет»).
+NOT_PARTIAL_PHRASES: tuple[str, ...] = (
+    "не частично",
+    "только под ключ",
+    "не по частям",
+    "исключительно под ключ",
+    "выполняем только",
+    "только комплексн",
+    "не делаем частичн",
+)
+
+def _not_partial_phrase_score(text_lower: str) -> float:
+    return float(sum(text_lower.count(p) for p in NOT_PARTIAL_PHRASES))
+
+RENTAL_TERMS: tuple[str, ...] = (
+    "аренда",
+    "прокат",
+    "суточн",
+    "посуточно",
+    "за сутки",
+    "залог под",
+    "денежный залог",
+    "долговую расписку",
+    "инструмент в аренд",
+    "сдаём в аренд",
+    "сдаем в аренд",
+)
+
+_NUMBERED_PRICE_LINE_RE = re.compile(r"^\s*\d+[\).]\s*\d{2,}")
+
+
+def _rental_signal_score(text_lower: str) -> float:
+    return float(sum(text_lower.count(t) for t in RENTAL_TERMS))
+
+
+def _count_numbered_price_lines(nonempty_lines: list[str]) -> float:
+    return float(
+        sum(1 for ln in nonempty_lines if _NUMBERED_PRICE_LINE_RE.match(ln.strip()))
+    )
+
+HEAD_FEATURE_KEYS: tuple[str, ...] = (
+    "has_bullet",
+    "text_length",
+    "independence_score_full",
+    "dependency_score_full",
+    "n_nonempty_lines",
+    "avg_line_length",
+    "slash_separator_count",
+    "structured_list_line_count",
+    "marketing_clutter_score",
+    "latin_char_ratio",
+    "hashtag_count",
+    "has_partial_offer",
+    "has_etapy",
+    "n_bullet_lines",
+    "service_in_first80",
+    "inline_services_comma",
+    "n_turnkey_mentions",
+    "rental_signal_score",
+    "n_numbered_price_lines",
+    "not_partial_phrase_score",
+)
+
+
+def compute_head_features(text: str) -> dict[str, float]:
+    """Скалярные фичи уровня строки для ShouldSplitHead (без шумных aux)."""
+    text_lower = text.lower()
+    nonempty_lines = [ln for ln in text.split("\n") if ln.strip()]
+    n_lines = len(nonempty_lines)
+    avg_ll = sum(len(ln) for ln in nonempty_lines) / max(n_lines, 1)
+
+    struct_lines = 0
+    n_bullet_lines = 0
+    for ln in nonempty_lines:
+        s = ln.strip()
+        if re.match(r"^[-•–—✓✔*·✅]\s", s):
+            n_bullet_lines += 1
+        if re.match(r"^[-•–—✓✔*·]\s", s) or re.match(r"^\d+[\).]\s", s):
+            struct_lines += 1
+
+    return {
+        "has_bullet": float(bool(re.search(r"[\n•\-–—✓✔]", text))),
+        "text_length": float(len(text)),
+        "independence_score_full": float(
+            sum(1 for s in INDEPENDENCE_SIGNALS if s in text_lower)
+        ),
+        "dependency_score_full": float(
+            sum(1 for s in DEPENDENCY_SIGNALS if s in text_lower)
+        ),
+        "n_nonempty_lines": float(n_lines),
+        "avg_line_length": float(avg_ll),
+        "slash_separator_count": float(
+            text_lower.count(" / ") + text_lower.count("/ ")
+        ),
+        "structured_list_line_count": float(struct_lines),
+        "marketing_clutter_score": float(
+            sum(1 for s in MARKETING_CLUTTER if s in text_lower)
+        ),
+        "latin_char_ratio": float(
+            sum(1 for c in text if ("a" <= c <= "z") or ("A" <= c <= "Z"))
+            / max(len(text), 1)
+        ),
+        "hashtag_count": float(len(re.findall(r"#[^\s#]{2,40}", text_lower))),
+        "has_partial_offer": float(
+            bool(
+                re.search(
+                    r"(частич|по отдельн|отдельно|как частич|так и под ключ"
+                    r"|частично (или|и) под ключ|под ключ (или|и) частич)",
+                    text_lower,
+                )
+            )
+        ),
+        "has_etapy": float(bool(re.search(r"(этап|поэтапн|по этапам)", text_lower))),
+        "n_bullet_lines": float(n_bullet_lines),
+        "service_in_first80": float(
+            bool(
+                re.search(
+                    r"(электрик|сантехник|штукатурк|плитк|ламинат|натяжн|демонтаж)",
+                    text_lower[:80],
+                )
+            )
+        ),
+        "inline_services_comma": float(
+            bool(
+                re.search(
+                    r"(электрик|сантехник|штукатурк|плитк|ламинат|обои|покраск|шпаклевк)"
+                    r"[^.\n]{0,50},"
+                    r"[^.\n]{0,50}"
+                    r"(электрик|сантехник|штукатурк|плитк|ламинат|обои|покраск|шпаклевк)",
+                    text_lower,
+                )
+            )
+        ),
+        "n_turnkey_mentions": float(len(re.findall(r"под ключ", text_lower))),
+        "rental_signal_score": _rental_signal_score(text_lower),
+        "n_numbered_price_lines": _count_numbered_price_lines(nonempty_lines),
+        "not_partial_phrase_score": _not_partial_phrase_score(text_lower),
+    }
+
+
 CTX_COLS = [
     "n_matched_phrases",
     "has_bullet",
@@ -71,6 +211,9 @@ CTX_COLS = [
     "service_in_first80",
     "inline_services_comma",
     "n_turnkey_mentions",
+    "rental_signal_score",
+    "n_numbered_price_lines",
+    "not_partial_phrase_score",
 ]
 
 TURNKEY_MC_ID = 101
@@ -199,6 +342,11 @@ def extract_ctx(
 
     n_turnkey_mentions = len(re.findall(r"под ключ", text_lower))
 
+    rental_signal_score = _rental_signal_score(text_lower)
+    n_numbered_price_lines = _count_numbered_price_lines(nonempty_lines)
+
+    not_partial_phrase_score = _not_partial_phrase_score(text_lower)
+
     return {
         "n_matched_phrases": n_matched,
         "has_bullet": has_bullet,
@@ -225,4 +373,7 @@ def extract_ctx(
         "service_in_first80": service_in_first80,
         "inline_services_comma": inline_services_comma,
         "n_turnkey_mentions": n_turnkey_mentions,
+        "rental_signal_score": rental_signal_score,
+        "n_numbered_price_lines": n_numbered_price_lines,
+        "not_partial_phrase_score": not_partial_phrase_score,
     }

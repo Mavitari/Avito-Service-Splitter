@@ -228,8 +228,8 @@ class SplitClassifier:
                 f"(запрошено до {pca_n})"
             )
 
-    def print_onehot_and_ctx_importance(self) -> None:
-        """Коэффициенты LogReg после scaler (+ опц. PCA на эмбеддинге)."""
+    def print_ctx_and_embed_importance(self) -> None:
+        """Коэффициенты LogReg после scaler (+ опц. PCA на эмбеддинге); без one-hot mcId."""
         if self.clf is None:
             return
         lr = self.clf.named_steps["clf"]
@@ -269,23 +269,15 @@ class SplitClassifier:
             )
             return
         head_coef = coef[:n_head]
-        oh = coef[n_head : n_head + n_mc]
         ctx = coef[n_head + n_mc :]
 
         print("=" * 60)
-        print("КОЭФФИЦИЕНТЫ LogReg (после scaler), класс 1 = «в split»")
+        print("SplitClassifier: КОЭФФИЦИЕНТЫ LogReg (после scaler), класс 1 = «в split»")
         if pca_step is not None:
             print(
                 f"Первые {n_head} весов — в пространстве PCA эмбеддинга "
                 f"({d_emb}d -> {n_head}d), не отдельные измерения e5."
             )
-        print("— One-hot кандидата (mcId), по убыванию |w| —")
-        mc_rows = list(zip(self.all_mcs, oh))
-        mc_rows.sort(key=lambda t: -abs(t[1]))
-        for mc_id, w in mc_rows:
-            title = self.mc_dict[mc_id].mc_title
-            print(f"  mcId={mc_id:3d}  w={w:+.5f}  |w|={abs(w):.5f}  {title}")
-
         print("— Контекстные фичи (CTX_COLS), по убыванию |w| —")
         for name, w in sorted(zip(CTX_COLS, ctx), key=lambda t: -abs(t[1])):
             print(f"  {name:34s}  w={w:+.5f}  |w|={abs(w):.5f}")
