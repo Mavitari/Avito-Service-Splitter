@@ -42,12 +42,12 @@ EMBED_PREFIX = ""
 CV_RANDOM_STATE = 42
 LOGREG_MAX_ITER = 10_000
 # Логарифмическая сетка C для LogReg (SplitClassifier; и ShouldSplitHead при SHOULD_SPLIT_HEAD_USE_C_GRID).
-LOGREG_C_GRID: tuple[float, ...] = tuple(map(float, np.logspace(-3, 2, 13)))
+LOGREG_C_GRID: tuple[float, ...] = tuple(map(float, np.logspace(-4, 3, 20)))
 # Порог вероятности класса «в split» для SplitClassifier в зоне между порогами гейта.
 SPLIT_PROBA_THRESHOLD = 0.5
 # ShouldSplitHead: >= HIGH — весь детект; <= LOW — []; между — классификатор (нужно LOW < HIGH).
-SPLIT_GATE_HIGH_THRESHOLD = 0.78
-SPLIT_GATE_LOW_THRESHOLD = 0.32
+SPLIT_GATE_HIGH_THRESHOLD = 0.9
+SPLIT_GATE_LOW_THRESHOLD = 0.45
 # True: только эмбеддинг описания (без one-hot кандидата и без CTX_COLS).
 SPLIT_CLASSIFIER_EMBED_ONLY = False
 # PCA только над блоком эмбеддинга (после StandardScaler). None или 0 = выключено.

@@ -65,6 +65,12 @@ CTX_COLS = [
     "latin_char_ratio",
     "hashtag_count",
     "matched_phrase_coverage",
+    "has_partial_offer",
+    "has_etapy",
+    "n_bullet_lines",
+    "service_in_first80",
+    "inline_services_comma",
+    "n_turnkey_mentions",
 ]
 
 TURNKEY_MC_ID = 101
@@ -152,6 +158,47 @@ def extract_ctx(
     matched_phrases = [p for p in info.key_phrases if p in text_lower]
     coverage = sum(len(p) for p in matched_phrases) / max(len(text_lower), 1)
 
+    has_partial_offer = int(
+        bool(
+            re.search(
+                r"(частич|по отдельн|отдельно|как частич|так и под ключ"
+                r"|частично (или|и) под ключ|под ключ (или|и) частич)",
+                text_lower,
+            )
+        )
+    )
+
+    has_etapy = int(bool(re.search(r"(этап|поэтапн|по этапам)", text_lower)))
+
+    n_bullet_lines = sum(
+        1
+        for ln in nonempty_lines
+        if re.match(r"^[-•–—✓✔*·✅]\s", ln.strip())
+    )
+
+    service_in_first80 = int(
+        bool(
+            re.search(
+                r"(электрик|сантехник|штукатурк|плитк|ламинат|натяжн|демонтаж)",
+                text_lower[:80],
+            )
+        )
+    )
+
+    inline_services_comma = int(
+        bool(
+            re.search(
+                r"(электрик|сантехник|штукатурк|плитк|ламинат|обои|покраск|шпаклевк)"
+                r"[^.\n]{0,50},"
+                r"[^.\n]{0,50}"
+                r"(электрик|сантехник|штукатурк|плитк|ламинат|обои|покраск|шпаклевк)",
+                text_lower,
+            )
+        )
+    )
+
+    n_turnkey_mentions = len(re.findall(r"под ключ", text_lower))
+
     return {
         "n_matched_phrases": n_matched,
         "has_bullet": has_bullet,
@@ -172,4 +219,10 @@ def extract_ctx(
         "latin_char_ratio": round(latin_ratio, 4),
         "hashtag_count": hashtags,
         "matched_phrase_coverage": round(coverage, 4),
+        "has_partial_offer": has_partial_offer,
+        "has_etapy": has_etapy,
+        "n_bullet_lines": n_bullet_lines,
+        "service_in_first80": service_in_first80,
+        "inline_services_comma": inline_services_comma,
+        "n_turnkey_mentions": n_turnkey_mentions,
     }

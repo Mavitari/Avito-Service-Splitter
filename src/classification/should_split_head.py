@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pickle
+import re
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +15,11 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from src.classification.embedder import Embedder
+from src.classification.features import (
+    DEPENDENCY_SIGNALS,
+    INDEPENDENCE_SIGNALS,
+    MARKETING_CLUTTER,
+)
 import src.config as _cfg
 from src.config import (
     CV_N_JOBS,
@@ -59,6 +65,97 @@ def _make_pipeline(C: float) -> Pipeline:
     )
 
 
+# Независимые от mc_id контекстные фичи для ShouldSplitHead (порядок = _extract_head_ctx).
+HEAD_CTX_COLS = [
+    "has_bullet",
+    "text_length",
+    "independence_score_full",
+    "dependency_score_full",
+    "n_nonempty_lines",
+    "avg_line_length",
+    "slash_separator_count",
+    "structured_list_line_count",
+    "marketing_clutter_score",
+    "latin_char_ratio",
+    "hashtag_count",
+    "has_partial_offer",
+    "has_etapy",
+    "n_bullet_lines",
+    "service_in_first80",
+    "inline_services_comma",
+    "n_turnkey_mentions",
+]
+
+
+def _extract_head_ctx(text: str) -> np.ndarray:
+    """Контекстные фичи уровня строки (без mc_id) для ShouldSplitHead."""
+    text_lower = text.lower()
+
+    nonempty_lines = [ln for ln in text.split("\n") if ln.strip()]
+    n_lines = len(nonempty_lines)
+    avg_ll = sum(len(ln) for ln in nonempty_lines) / max(n_lines, 1)
+
+    struct_lines = 0
+    n_bullet_lines = 0
+    for ln in nonempty_lines:
+        s = ln.strip()
+        if re.match(r"^[-•–—✓✔*·✅]\s", s):
+            n_bullet_lines += 1
+        if re.match(r"^[-•–—✓✔*·]\s", s) or re.match(r"^\d+[\).]\s", s):
+            struct_lines += 1
+
+    return np.array(
+        [
+            float(bool(re.search(r"[\n•\-–—✓✔]", text))),
+            float(len(text)),
+            float(sum(1 for s in INDEPENDENCE_SIGNALS if s in text_lower)),
+            float(sum(1 for s in DEPENDENCY_SIGNALS if s in text_lower)),
+            float(n_lines),
+            float(avg_ll),
+            float(text_lower.count(" / ") + text_lower.count("/ ")),
+            float(struct_lines),
+            float(sum(1 for s in MARKETING_CLUTTER if s in text_lower)),
+            float(
+                sum(1 for c in text if ("a" <= c <= "z") or ("A" <= c <= "Z"))
+                / max(len(text), 1)
+            ),
+            float(len(re.findall(r"#[^\s#]{2,40}", text_lower))),
+            float(
+                bool(
+                    re.search(
+                        r"(частич|по отдельн|отдельно|как частич|так и под ключ"
+                        r"|частично (или|и) под ключ|под ключ (или|и) частич)",
+                        text_lower,
+                    )
+                )
+            ),
+            float(bool(re.search(r"(этап|поэтапн|по этапам)", text_lower))),
+            float(n_bullet_lines),
+            float(
+                bool(
+                    re.search(
+                        r"(электрик|сантехник|штукатурк|плитк|ламинат|натяжн|демонтаж)",
+                        text_lower[:80],
+                    )
+                )
+            ),
+            float(
+                bool(
+                    re.search(
+                        r"(электрик|сантехник|штукатурк|плитк|ламинат|обои|покраск|шпаклевк)"
+                        r"[^.\n]{0,50},"
+                        r"[^.\n]{0,50}"
+                        r"(электрик|сантехник|штукатурк|плитк|ламинат|обои|покраск|шпаклевк)",
+                        text_lower,
+                    )
+                )
+            ),
+            float(len(re.findall(r"под ключ", text_lower))),
+        ],
+        dtype=np.float32,
+    )
+
+
 class ShouldSplitHead:
     """Обучается на уровне объявления; split_gate: пороги SPLIT_GATE_* из config."""
 
@@ -75,8 +172,9 @@ class ShouldSplitHead:
         n_detected_total: int,
     ) -> np.ndarray:
         emb = np.asarray(self.embedder.encode(description), dtype=np.float32)
-        extra = _scalar_features(description, n_candidates, n_detected_total)
-        return np.concatenate([emb, extra])
+        scalar = _scalar_features(description, n_candidates, n_detected_total)
+        ctx = _extract_head_ctx(description)
+        return np.concatenate([emb, scalar, ctx])
 
     def build_matrix(
         self,
