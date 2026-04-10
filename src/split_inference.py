@@ -17,20 +17,27 @@ def resolve_split_mc_ids(
     classifier: "SplitClassifier",
     should_split_head: "ShouldSplitHead",
     detected_mc_ids: list[int],
+    gate_low: float | None = None,
+    gate_high: float | None = None,
+    pair_proba_threshold: float | None = None,
 ) -> list[int]:
     """
     candidates — детект \\ {source}, отсортированные внутри при необходимости.
 
-    P(shouldSplit) от ShouldSplitHead; >= SPLIT_GATE_HIGH — весь детект;
-    <= SPLIT_GATE_LOW — []; иначе — SplitClassifier.predict по порогу pos_threshold.
+    P(shouldSplit) от ShouldSplitHead; >= high — весь детект;
+    <= low — []; иначе — SplitClassifier.predict по порогу (pair_proba_threshold
+    или classifier.pos_threshold).
+
+    gate_low / gate_high по умолчанию из SPLIT_GATE_* в config.
     """
     cand_sorted = sorted(candidates)
     if not cand_sorted:
         return []
-    lo, hi = SPLIT_GATE_LOW_THRESHOLD, SPLIT_GATE_HIGH_THRESHOLD
+    lo = float(SPLIT_GATE_LOW_THRESHOLD if gate_low is None else gate_low)
+    hi = float(SPLIT_GATE_HIGH_THRESHOLD if gate_high is None else gate_high)
     if lo >= hi:
         raise ValueError(
-            f"SPLIT_GATE_LOW_THRESHOLD ({lo}) должно быть < SPLIT_GATE_HIGH_THRESHOLD ({hi})"
+            f"gate_low ({lo}) должно быть < gate_high ({hi})"
         )
     p_row = should_split_head.predict_proba_positive(
         description,
@@ -45,4 +52,5 @@ def resolve_split_mc_ids(
         description=description,
         candidates=candidates,
         source_mc_id=source_mc_id,
+        pos_threshold=pair_proba_threshold,
     )

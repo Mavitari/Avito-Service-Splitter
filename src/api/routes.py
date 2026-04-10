@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 
-from src.api.schemas_api import ItemRequest, PipelineResponse, DraftResponse
+from src.data.schemas_api import DraftResponse, ItemRequest, PipelineResponse
 from src.data.schemas_data import Item
 from src.final_pipeline import RncPipeline
 
@@ -23,7 +23,6 @@ def predict(request: ItemRequest, pipeline: RncPipeline = Depends(get_pipeline))
     result = pipeline.predict(item)
 
     return PipelineResponse(
-        itemId=result.item_id,
         detectedMcIds=result.detected_mc_ids,
         shouldSplit=result.should_split,
         drafts=[

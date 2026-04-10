@@ -9,7 +9,7 @@ RUN uv sync --frozen
 
 COPY src/ ./src/
 COPY artifacts/ ./artifacts/
-COPY experiments/rnc_mic_key_phrases.csv ./experiments/
+COPY data/rnc_mic_key_phrases.csv ./data/
 
 EXPOSE 8002
 

@@ -1,4 +1,4 @@
-"""Графики распределений вероятностей при обучении (как в experiments/rnc_pipeline.ipynb)."""
+"""Графики распределений вероятностей при обучении (как в data/rnc_pipeline.ipynb)."""
 
 from __future__ import annotations
 
@@ -19,20 +19,25 @@ if TYPE_CHECKING:
 
 
 def save_training_probability_plots(
-    experiments_dir: Path,
+    data_dir: Path,
     test_df: pd.DataFrame,
     test_detected: list[list[int]],
     should_split_head: ShouldSplitHead,
     classifier: SplitClassifier,
+    *,
+    gate_low: float | None = None,
+    gate_high: float | None = None,
+    pair_threshold: float | None = None,
 ) -> tuple[Path, Path]:
     """
-    Сохраняет два PNG в experiments_dir:
+    Сохраняет два PNG в data_dir:
     - распределение P(shouldSplit) головы по метке shouldSplit (строки с ≥1 кандидатом);
     - распределение max_cand P(split) классификатора по той же метке.
     """
-    experiments_dir.mkdir(parents=True, exist_ok=True)
-    glo, ghi = SPLIT_GATE_LOW_THRESHOLD, SPLIT_GATE_HIGH_THRESHOLD
-    thr = float(classifier.pos_threshold)
+    data_dir.mkdir(parents=True, exist_ok=True)
+    glo = float(SPLIT_GATE_LOW_THRESHOLD if gate_low is None else gate_low)
+    ghi = float(SPLIT_GATE_HIGH_THRESHOLD if gate_high is None else gate_high)
+    thr = float(classifier.pos_threshold if pair_threshold is None else pair_threshold)
 
     # --- ShouldSplitHead: строки с хотя бы одним кандидатом (как в ноутбуке)
     rows_head: list[dict[str, object]] = []
@@ -67,7 +72,7 @@ def save_training_probability_plots(
         ax.set_xlabel("proba")
         ax.legend(fontsize=8)
     plt.tight_layout()
-    path_head = experiments_dir / "train_proba_should_split_head.png"
+    path_head = data_dir / "train_proba_should_split_head.png"
     fig.savefig(path_head, dpi=120)
     plt.close(fig)
 
@@ -82,7 +87,7 @@ def save_training_probability_plots(
         src = int(row.sourceMcId)
         for mc_id in cands:
             x = classifier._build_x(row.description, mc_id, src).reshape(1, -1)
-            m = max(m, float(classifier.clf.predict_proba(x)[0, 1]))
+            m = max(m, float(classifier.predict_proba(x)[0, 1]))
         max_pair_p.append(m)
 
     s_max = pd.Series(max_pair_p, name="max_pair_proba")
@@ -103,7 +108,7 @@ def save_training_probability_plots(
         ax.set_xlabel("proba")
         ax.legend(fontsize=8)
     plt.tight_layout()
-    path_pair = experiments_dir / "train_proba_split_classifier_max_pair.png"
+    path_pair = data_dir / "train_proba_split_classifier_max_pair.png"
     fig.savefig(path_pair, dpi=120)
     plt.close(fig)
 

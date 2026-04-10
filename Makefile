@@ -1,18 +1,16 @@
-.PHONY: install train feature-importance threshold-grid run dev docker-build docker-up docker-down lint format
+.PHONY: install train train-cv predict run dev docker-build docker-up docker-down lint format test
 
 install:
 	uv sync
 
 train:
-	PYTHONPATH=. uv run python src/training.py
+	PYTHONPATH=. uv run python -m src.training.training
 
-# По умолчанию CV на train. Пример: ARGS="--single-val" или ARGS="--cv-folds 5 --workers 8"
-feature-importance:
-	PYTHONPATH=. uv run python -m src.feature_importance_run $(ARGS)
+train-cv:
+	PYTHONPATH=. uv run python -m src.training.train_cv_thresholds $(ARGS)
 
-# Параллельный перебор gate_low/gate_high/split_thr (нужен make train). ARGS="--split val --workers 8"
-threshold-grid:
-	PYTHONPATH=. uv run python -m src.threshold_grid_search $(ARGS)
+predict:
+	PYTHONPATH=. uv run python -m src.predict_rnc_test $(ARGS)
 
 run:
 	uv run uvicorn src.api.main:app --host 0.0.0.0 --port 8002

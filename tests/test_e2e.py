@@ -6,7 +6,7 @@ from src.classification.split_classifier import SplitClassifier
 from src.config import ARTIFACTS_DIR
 from src.data.loader import load_dataset, load_mc_dict
 from src.detection.keyword_detector import KeywordDetector
-from src.metrics import evaluate_detection, evaluate_pipeline
+from src.training.metrics import evaluate_detection, evaluate_pipeline
 from src.split_inference import resolve_split_mc_ids
 
 

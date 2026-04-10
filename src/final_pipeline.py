@@ -19,12 +19,14 @@ class RncPipeline:
         classifier: SplitClassifier,
         should_split_head: "ShouldSplitHead",
         generator: DraftGenerator | None = None,
+        log_validation: bool = True,
     ) -> None:
         self.mc_dict = mc_dict
         self.detector = detector
         self.classifier = classifier
         self.should_split_head = should_split_head
         self.generator = generator
+        self.log_validation = log_validation
         self.validator = AtomicityValidator(detector, classifier, mc_dict)
 
     def predict(self, item: Item) -> PipelineResult:
@@ -49,7 +51,8 @@ class RncPipeline:
                 split_mc_ids=split_mc_ids,
                 mc_dict=self.mc_dict,
             )
-            self._log_validation(item, drafts)
+            if self.log_validation:
+                self._log_validation(item, drafts)
 
         return PipelineResult(
             item_id=item.item_id,
